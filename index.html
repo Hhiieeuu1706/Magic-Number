@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tính Tiền Lô Đề</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script type="module" src="https://unpkg.com/ogl@0.0.120/dist/ogl.esm.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8, #c1cde0);
+            color: #1f2937;
+            position: relative;
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 1200px;
+            position: relative;
+            z-index: 10;
+        }
+        .tab-button {
+            transition: all 0.3s ease;
+        }
+        .tab-button.active {
+            background-color: #1f2937;
+            color: #ffffff;
+            border-bottom: 3px solid #3b82f6;
+            transform: translateY(2px);
+        }
+        .tab-button:hover:not(.active) {
+            background-color: #e5e7eb;
+            transform: translateY(-2px);
+        }
+        .shadow-custom {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .status-win {
+            color: #10b981;
+        }
+        .status-lose {
+            color: #ef4444;
+        }
+        .loading-spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .lottery-prize {
+            background-color: #f9fafb;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .api-status {
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+        .api-status.success {
+            background-color: #d1fae5;
+            color: #065f46;
+        }
+        .api-status.error {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+        .api-status.loading {
+            background-color: #dbeafe;
+            color: #1e40af;
+        }
+        
+        /* DarkVeil Background Effect */
+        .darkveil-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            opacity: 0.1;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center py-12">
+    <!-- DarkVeil Background -->
+    <canvas id="darkveil-canvas" class="darkveil-canvas"></canvas>
+    
+    <div id="app" class="container mx-auto p-6 bg-white rounded-2xl shadow-custom overflow-hidden relative z-10">
+
+        <!-- Header và các nút chuyển tab -->
+        <div class="flex justify-center mb-8 border-b-2 border-gray-200">
+            <button id="tab-home" class="tab-button active flex-1 p-4 font-bold text-xl text-center rounded-t-lg">Nhập Cược</button>
+            <button id="tab-history" class="tab-button flex-1 p-4 font-bold text-xl text-center">Lịch Sử</button>
+            <button id="tab-settings" class="tab-button flex-1 p-4 font-bold text-xl text-center rounded-t-lg">Cài Đặt</button>
+        </div>
+
+        <!-- Các trang nội dung -->
+        <div id="pages-container">
+
+            <!-- Trang Nhập Cược -->
+            <div id="page-home" class="page-content">
+                <h2 class="text-4xl font-extrabold text-center mb-8 text-gray-900">Kiểm Tra & Tính Tiền Xổ Số</h2>
+                
+                <div class="flex flex-col lg:flex-row gap-10">
+                    <!-- Cột Nhập Cược -->
+                    <div class="flex-1 space-y-6 p-6 bg-gray-50 rounded-lg shadow-inner">
+                        <h3 class="text-2xl font-bold mb-4 text-center text-gray-700">Thông Tin Cược</h3>
+                        <div>
+                            <label for="numbers" class="block text-base font-semibold text-gray-700 mb-1">Số đã đánh (cách nhau bởi dấu phẩy, ví dụ: 34, 56)</label>
+                            <input type="text" id="numbers" class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 text-lg">
+                        </div>
+                        
+                        <div>
+                            <label for="bet-type" class="block text-base font-semibold text-gray-700 mb-1">Loại cược</label>
+                            <select id="bet-type" class="w-full rounded-md border-gray-300 shadow-sm p-3 text-lg">
+                                <option value="de">Đề (Đặc Biệt)</option>
+                                <option value="lo">Lô</option>
+                                <option value="ba-cang">Ba Càng</option>
+                                <option value="xien-2">Lô Xiên 2</option>
+                                <option value="xien-3">Lô Xiên 3</option>
+                                <option value="xien-4">Lô Xiên 4</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="bet-amount" class="block text-base font-semibold text-gray-700 mb-1">Số tiền/Điểm cược</label>
+                            <input type="number" id="bet-amount" class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-3 text-lg" placeholder="Ví dụ: 1000 cho Đề, 10 cho Lô (tương đương 230k)">
+                        </div>
+
+                        <div>
+                            <label for="lottery-region" class="block text-base font-semibold text-gray-700 mb-1">Đài</label>
+                            <select id="lottery-region" class="w-full rounded-md border-gray-300 shadow-sm p-3 text-lg">
+                                <option value="miba">Miền Bắc</option>
+                                <option value="tphc">TP. Hồ Chí Minh</option>
+                                <option value="platmg1p">Vietlott 6/45</option>
+                            </select>
+                        </div>
+                        
+                        <div id="date-selection-container" class="hidden">
+                            <label for="lottery-date" class="block text-base font-semibold text-gray-700 mb-1">Chọn ngày</label>
+                            <select id="lottery-date" class="w-full rounded-md border-gray-300 shadow-sm p-3 text-lg">
+                                <option value="">Đang tải...</option>
+                            </select>
+                        </div>
+
+                        <button id="calculate-btn" class="w-full py-4 px-6 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xl rounded-lg shadow-lg transform transition duration-200 hover:scale-105">
+                            Kiểm Tra & Tính Tiền
+                        </button>
+
+                        <div id="results-display" class="mt-8 p-6 bg-white rounded-lg shadow-custom hidden fade-in">
+                            <h3 class="text-3xl font-bold mb-4 text-center">Kết Quả</h3>
+                            <div id="win-status" class="text-center font-bold text-2xl mb-2"></div>
+                            <div id="bet-detail" class="text-center text-lg mb-4 text-gray-600"></div>
+                            <div id="final-result" class="text-center font-bold text-3xl mb-4"></div>
+                        </div>
+
+                        <div id="session-summary-display" class="mt-8 p-6 bg-white rounded-lg shadow-custom hidden fade-in">
+                            <h3 class="text-2xl font-bold mb-2 text-center text-gray-800">Tổng kết phiên</h3>
+                            <div id="total-bet-amount" class="text-lg text-gray-700 font-semibold mb-1"></div>
+                            <div id="total-win-amount" class="text-lg text-gray-700 font-semibold mb-1"></div>
+                            <div id="net-result" class="text-lg font-bold text-2xl mt-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- Cột Kết Quả Xổ Số -->
+                    <div id="lottery-results-container" class="flex-1 p-6 bg-white rounded-lg shadow-custom">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-3xl font-bold text-gray-900">Báo Cáo Xổ Số</h3>
+                            <button id="refresh-results-btn" class="py-2 px-4 bg-gray-200 hover:bg-gray-300 rounded-lg text-sm font-semibold transition duration-200">
+                                Cập nhật mới nhất
+                            </button>
+                        </div>
+                        <div id="api-status" class="mb-4"></div>
+                        <div id="lottery-results-display" class="space-y-4">
+                            <p class="text-center text-gray-500">Đang tải kết quả xổ số...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trang Lịch Sử -->
+            <div id="page-history" class="page-content hidden">
+                <h2 class="text-3xl font-bold text-center mb-6 text-gray-800">Lịch Sử Cược</h2>
+                <div id="history-list" class="space-y-4">
+                    <!-- Lịch sử cược sẽ được thêm vào đây bằng JavaScript -->
+                </div>
+            </div>
+
+            <!-- Trang Cài Đặt -->
+            <div id="page-settings" class="page-content hidden">
+                <h2 class="text-3xl font-bold text-center mb-6 text-gray-800">Cài Đặt Tỷ Lệ</h2>
+                <div id="settings-form" class="space-y-4 p-6 bg-gray-50 rounded-lg shadow-inner">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Đề (1 ăn...):</label>
+                        <input type="number" id="rate-de" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="70">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lô (1 điểm ...k):</label>
+                        <input type="number" id="rate-lo-cost" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="23">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lô (1 điểm ăn ...k):</label>
+                        <input type="number" id="rate-lo-win" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="80">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lô Xiên 2 (1 ăn...):</label>
+                        <input type="number" id="rate-xien2" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="10">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lô Xiên 3 (1 ăn...):</label>
+                        <input type="number" id="rate-xien3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="40">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Lô Xiên 4 (1 ăn...):</label>
+                        <input type="number" id="rate-xien4" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" value="100">
+                    </div>
+                    <button id="save-settings-btn" class="w-full py-3 px-6 bg-green-600 hover:bg-green-700 text-white font-bold rounded-lg shadow-lg transform transition duration-200 hover:scale-105">
+                        Lưu Cài Đặt
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Configuration
+        const API_ENDPOINTS = {
+            'miba': 'https://xoso188.net/api/front/open/lottery/history/list/game?limitNum=10&gameCode=miba',
+            'tphc': 'https://xoso188.net/api/front/open/lottery/history/list/game?limitNum=10&gameCode=tphc',
+            'platmg1p': 'https://xoso188.net/api/front/open/lottery/history/list/game?limitNum=10&gameCode=platmg1p'
+        };
+
+        // CORS Proxy (using a public CORS proxy)
+        const CORS_PROXY = 'https://api.allorigins.win/raw?url=';
+
+        // DarkVeil Effect using OGL
+        class DarkVeil {
+            constructor() {
+                this.canvas = document.getElementById('darkveil-canvas');
+                this.init();
+            }
+
+            async init() {
+                try {
+                    // Import OGL components
+                    const oglModule = await import('https://unpkg.com/ogl@0.0.120/dist/ogl.esm.js');
+                    const { Renderer, Program, Mesh, Triangle, Vec2 } = oglModule;
+                    
+                    // Create renderer
+                    this.renderer = new Renderer({
+                        canvas: this.canvas,
+                        width: this.canvas.clientWidth,
+                        height: this.canvas.clientHeight,
+                        dpr: window.devicePixelRatio
+                    });
+
+                    // Check if WebGL is supported
+                    if (!this.renderer.gl) {
+                        console.log('WebGL not supported, using CSS fallback');
+                        this.initCSSFallback();
+                        return;
+                    }
+
+                    // Create geometry (fullscreen triangle)
+                    this.geometry = new Triangle(this.renderer.gl);
+
+                    // Create program with shaders
+                    this.program = new Program(this.renderer.gl, {
+                        vertex: `
+                            attribute vec3 position;
+                            void main() {
+                                gl_Position = vec4(position, 1.0);
+                            }
+                        `,
+                        fragment: `
+                            precision mediump float;
+                            uniform vec2 uResolution;
+                            uniform float uTime;
+                            
+                            float noise(vec2 st) {
+                                return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
+                            }
+                            
+                            void main() {
+                                vec2 uv = gl_FragCoord.xy / uResolution.xy;
+                                uv = uv * 2.0 - 1.0;
+                                
+                                vec3 color = vec3(0.05, 0.05, 0.15);
+                                
+                                // Add animated noise
+                                float n1 = noise(uv + uTime * 0.5);
+                                float n2 = noise(uv * 2.0 + uTime * 0.3);
+                                float n3 = noise(uv * 4.0 + uTime * 0.1);
+                                
+                                color += vec3(n1 * 0.1, n2 * 0.08, n3 * 0.12);
+                                
+                                // Add some animated waves
+                                float wave1 = sin(uv.x * 10.0 + uTime) * 0.02;
+                                float wave2 = sin(uv.y * 8.0 + uTime * 0.7) * 0.02;
+                                color += vec3(wave1, wave2, (wave1 + wave2) * 0.5);
+                                
+                                gl_FragColor = vec4(color, 0.4);
+                            }
+                        `,
+                        uniforms: {
+                            uResolution: { value: new Vec2(this.canvas.clientWidth, this.canvas.clientHeight) },
+                            uTime: { value: 0 }
+                        }
+                    });
+
+                    // Create mesh
+                    this.mesh = new Mesh(this.renderer.gl, {
+                        geometry: this.geometry,
+                        program: this.program
+                    });
+
+                    // Handle resize
+                    window.addEventListener('resize', () => this.resize());
+                    
+                    // Start animation
+                    this.animate();
+                    
+                } catch (error) {
+                    console.error('Error initializing OGL:', error);
+                    console.log('Falling back to CSS animation');
+                    this.initCSSFallback();
+                }
+            }
+
+            initCSSFallback() {
+                this.canvas.style.background = 'linear-gradient(45deg, #0a0a0a, #1a1a2e, #16213e)';
+                this.canvas.style.backgroundSize = '400% 400%';
+                this.animateCSS();
+            }
+
+            animateCSS() {
+                let time = 0;
+                const animate = () => {
+                    time += 0.01;
+                    const x = Math.sin(time) * 50 + 50;
+                    const y = Math.cos(time * 0.7) * 50 + 50;
+                    this.canvas.style.backgroundPosition = `${x}% ${y}%`;
+                    requestAnimationFrame(animate);
+                };
+                animate();
+            }
+
+            resize() {
+                if (this.renderer) {
+                    this.renderer.setSize(this.canvas.clientWidth, this.canvas.clientHeight);
+                    this.program.uniforms.uResolution.value.set(this.canvas.clientWidth, this.canvas.clientHeight);
+                }
+            }
+
+            animate() {
+                const animate = () => {
+                    if (this.renderer && this.mesh) {
+                        this.program.uniforms.uTime.value = Date.now() * 0.001;
+                        this.renderer.render({ scene: this.mesh });
+                    }
+                    requestAnimationFrame(animate);
+                };
+                animate();
+            }
+        }
+
+        // Initialize DarkVeil
+        new DarkVeil();
+
+        // Logic cho ứng dụng
+        document.addEventListener('DOMContentLoaded', () => {
+            const tabs = {
+                'tab-home': 'page-home',
+                'tab-history': 'page-history',
+                'tab-settings': 'page-settings'
+            };
+
+            const pages = document.querySelectorAll('.page-content');
+            const tabButtons = document.querySelectorAll('.tab-button');
+            
+            const numbersInput = document.getElementById('numbers');
+            const betTypeSelect = document.getElementById('bet-type');
+            const betAmountInput = document.getElementById('bet-amount');
+            const lotteryRegionSelect = document.getElementById('lottery-region');
+            const calculateBtn = document.getElementById('calculate-btn');
+            const resultsDisplay = document.getElementById('results-display');
+            const winStatusDiv = document.getElementById('win-status');
+            const betDetailDiv = document.getElementById('bet-detail');
+            const finalResultDiv = document.getElementById('final-result');
+            const historyListDiv = document.getElementById('history-list');
+            const saveSettingsBtn = document.getElementById('save-settings-btn');
+            const refreshResultsBtn = document.getElementById('refresh-results-btn');
+            const apiStatusDiv = document.getElementById('api-status');
+            
+            const lotteryResultsDisplayDiv = document.getElementById('lottery-results-display');
+            const sessionSummaryDisplay = document.getElementById('session-summary-display');
+            const totalBetAmountDiv = document.getElementById('total-bet-amount');
+            const totalWinAmountDiv = document.getElementById('total-win-amount');
+            const netResultDiv = document.getElementById('net-result');
+            
+            let settings = JSON.parse(localStorage.getItem('lottery_settings')) || {
+                de: 70,
+                lo: { cost: 23, win: 80 },
+                xien2: 10,
+                xien3: 40,
+                xien4: 100,
+            };
+            
+            let history = JSON.parse(localStorage.getItem('lottery_history')) || [];
+            let sessionSummary = { totalCost: 0, totalWinAmount: 0 };
+            let currentLotteryResults = null;
+            let allLotteryResults = [];
+
+            function showPage(pageId) {
+                pages.forEach(page => page.classList.add('hidden'));
+                document.getElementById(pageId).classList.remove('hidden');
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                document.querySelector(`[id='tab-${pageId.replace('page-', '')}']`).classList.add('active');
+            }
+
+            tabButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const pageId = tabs[btn.id];
+                    showPage(pageId);
+                    if (pageId === 'page-history') {
+                        renderHistory();
+                    }
+                    if (pageId === 'page-settings') {
+                        loadSettings();
+                    }
+                });
+            });
+
+            function renderHistory() {
+                historyListDiv.innerHTML = '';
+                if (history.length === 0) {
+                    historyListDiv.innerHTML = '<p class="text-center text-gray-500">Chưa có lịch sử cược nào.</p>';
+                    return;
+                }
+                history.forEach(bet => {
+                    const statusClass = bet.winStatus ? 'status-win' : 'status-lose';
+                    const historyItem = document.createElement('div');
+                    historyItem.className = 'p-4 bg-gray-50 rounded-lg shadow fade-in';
+                    historyItem.innerHTML = `
+                        <p class="text-sm text-gray-500">Ngày: ${bet.date} - Đài: ${bet.region}</p>
+                        <p class="font-bold text-lg text-gray-800">Cược: ${bet.betNumbers.join(', ')} - Loại: ${bet.betType.toUpperCase()}</p>
+                        <p class="text-sm font-semibold">Tiền cược: ${bet.betAmount.toLocaleString()} đ</p>
+                        <p class="text-md font-bold ${statusClass}">
+                            Trạng thái: ${bet.winStatus ? 'Trúng' : 'Trật'} - ${bet.finalResult}
+                        </p>
+                        <p class="text-sm text-gray-600 mt-2">${bet.detail}</p>
+                    `;
+                    historyListDiv.appendChild(historyItem);
+                });
+            }
+
+            function loadSettings() {
+                document.getElementById('rate-de').value = settings.de;
+                document.getElementById('rate-lo-cost').value = settings.lo.cost;
+                document.getElementById('rate-lo-win').value = settings.lo.win;
+                document.getElementById('rate-xien2').value = settings.xien2;
+                document.getElementById('rate-xien3').value = settings.xien3;
+                document.getElementById('rate-xien4').value = settings.xien4;
+            }
+
+            saveSettingsBtn.addEventListener('click', () => {
+                settings = {
+                    de: parseInt(document.getElementById('rate-de').value),
+                    lo: { 
+                        cost: parseInt(document.getElementById('rate-lo-cost').value),
+                        win: parseInt(document.getElementById('rate-lo-win').value)
+                    },
+                    xien2: parseInt(document.getElementById('rate-xien2').value),
+                    xien3: parseInt(document.getElementById('rate-xien3').value),
+                    xien4: parseInt(document.getElementById('rate-xien4').value)
+                };
+                localStorage.setItem('lottery_settings', JSON.stringify(settings));
+                displayMessage('Đã lưu cài đặt thành công!', 'bg-green-200 text-green-800');
+            });
+
+            function displayMessage(message, statusClass) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `p-4 mt-4 rounded-md text-center font-semibold ${statusClass} fade-in`;
+                messageDiv.textContent = message;
+                document.getElementById('app').appendChild(messageDiv);
+                setTimeout(() => {
+                    messageDiv.remove();
+                }, 3000);
+            }
+
+            function updateApiStatus(message, type) {
+                apiStatusDiv.innerHTML = `<div class="api-status ${type}">${message}</div>`;
+            }
+
+            function calculateBet(betNumbers, betType, betAmount, lotteryResults) {
+                let winStatus = false;
+                let finalResult = '';
+                let detail = '';
+                let totalWinAmount = 0;
+                let totalCost = 0;
+                
+                const numbersArr = betNumbers.split(',').map(s => s.trim()).filter(s => s !== '');
+                
+                if (!lotteryResults) {
+                    detail = 'Không có kết quả xổ số để tính toán.';
+                    return { winStatus, finalResult, detail, totalCost, totalWinAmount };
+                }
+
+                function extractTwoDigitNumbers(results) {
+                    const twoDigitNumbers = [];
+                    for (const key in results) {
+                        if (Array.isArray(results[key])) {
+                            results[key].forEach(prize => {
+                                const num = String(prize).slice(-2);
+                                if (!isNaN(num)) twoDigitNumbers.push(num);
+                            });
+                        } else {
+                            const num = String(results[key]).slice(-2);
+                            if (!isNaN(num)) twoDigitNumbers.push(num);
+                        }
+                    }
+                    return twoDigitNumbers;
+                }
+                
+                function extractThreeDigitNumbers(results) {
+                    const threeDigitNumbers = [];
+                    for (const key in results) {
+                        if (Array.isArray(results[key])) {
+                            results[key].forEach(prize => {
+                                const num = String(prize).slice(-3);
+                                if (!isNaN(num)) threeDigitNumbers.push(num);
+                            });
+                        } else {
+                            const num = String(results[key]).slice(-3);
+                            if (!isNaN(num)) threeDigitNumbers.push(num);
+                        }
+                    }
+                    return threeDigitNumbers;
+                }
+
+                switch(betType) {
+                    case 'de':
+                        // Get special prize from the first element of parsed results
+                        const specialPrize = String(lotteryResults[0]).slice(-2);
+                        let deBetDetails = [];
+                        let deWinCount = 0;
+
+                        // Calculate cost for all numbers entered
+                        totalCost = numbersArr.length * betAmount;
+                        
+                        numbersArr.forEach(betNumber => {
+                            if (betNumber === specialPrize) {
+                                const winAmount = betAmount * settings.de;
+                                totalWinAmount += winAmount;
+                                deWinCount++;
+                                deBetDetails.push(`Số ${betNumber} đã trúng Đề. Thắng: ${winAmount.toLocaleString()} VNĐ.`);
+                            } else {
+                                deBetDetails.push(`Số ${betNumber} trượt Đề.`);
+                            }
+                        });
+
+                        const deNetResult = totalWinAmount - totalCost;
+                        winStatus = deWinCount > 0;
+                        detail = deBetDetails.join('<br>');
+                        finalResult = `Tổng lãi/lỗ: ${deNetResult.toLocaleString()} VNĐ`;
+                        break;
+                    case 'lo':
+                        const twoDigitPrizes = extractTwoDigitNumbers(lotteryResults);
+                        
+                        let betDetails = [];
+                        let totalNhays = 0;
+                        
+                        // Tính toán chi tiết từng con lô và tổng kết
+                        numbersArr.forEach(betNumberLo => {
+                            let nhayCount = 0;
+                            twoDigitPrizes.forEach(prize => {
+                                if (betNumberLo === prize) {
+                                    nhayCount++;
+                                }
+                            });
+                            totalNhays += nhayCount;
+                            
+                            const betCost = betAmount * settings.lo.cost * 1000;
+                            const betWin = nhayCount * betAmount * settings.lo.win * 1000;
+                            const betProfit = betWin - betCost;
+                            
+                            totalCost += betCost;
+                            totalWinAmount += betWin;
+
+                            if (nhayCount > 0) {
+                                betDetails.push(`Lô ${betNumberLo} về ${nhayCount} nháy. Lãi: ${betProfit.toLocaleString()} VNĐ.`);
+                            } else {
+                                betDetails.push(`Lô ${betNumberLo} trượt. Lỗ: ${betCost.toLocaleString()} VNĐ.`);
+                            }
+                        });
+
+                        const netProfit = totalWinAmount - totalCost;
+                        winStatus = totalWinAmount > 0;
+                        detail = betDetails.join('<br>');
+                        finalResult = `Tổng lãi/lỗ: ${netProfit.toLocaleString()} VNĐ`;
+                        break;
+
+                    case 'ba-cang':
+                        const threeDigitPrizes = extractThreeDigitNumbers(lotteryResults);
+                        let baCangBetDetails = [];
+                        let baCangTotalCost = 0;
+                        let baCangTotalWinAmount = 0;
+
+                        numbersArr.forEach(betNumberBaCang => {
+                            const betCost = betAmount;
+                            const isWinBaCang = threeDigitPrizes.includes(betNumberBaCang);
+                            let betWin = 0;
+                            let betProfit = 0;
+
+                            baCangTotalCost += betCost;
+
+                            if (isWinBaCang) {
+                                betWin = betAmount * 400; // Tỷ lệ Ba Càng thường 1 ăn 400
+                                baCangTotalWinAmount += betWin;
+                                betProfit = betWin - betCost;
+                                baCangBetDetails.push(`Ba Càng ${betNumberBaCang} đã về. Lãi: ${betProfit.toLocaleString()} VNĐ.`);
+                            } else {
+                                betProfit = -betCost;
+                                baCangBetDetails.push(`Ba Càng ${betNumberBaCang} trượt. Lỗ: ${betCost.toLocaleString()} VNĐ.`);
+                            }
+                        });
+
+                        totalCost = baCangTotalCost;
+                        totalWinAmount = baCangTotalWinAmount;
+                        winStatus = baCangTotalWinAmount > 0;
+                        
+                        const netProfitBaCang = totalWinAmount - totalCost;
+                        detail = baCangBetDetails.join('<br>');
+                        finalResult = `Tổng lãi/lỗ: ${netProfitBaCang.toLocaleString()} VNĐ`;
+                        break;
+
+                    case 'xien-2':
+                    case 'xien-3':
+                    case 'xien-4':
+                        const xienNumbers = numbersArr;
+                        const twoDigitPrizesXien = extractTwoDigitNumbers(lotteryResults);
+                        const isWin = xienNumbers.every(num => twoDigitPrizesXien.includes(num));
+                        totalCost = betAmount;
+                        
+                        if (isWin) {
+                            winStatus = true;
+                            const rate = settings[betType];
+                            totalWinAmount = betAmount * rate;
+                            detail = `Trúng Lô ${betType.toUpperCase()}! Tất cả các số (${xienNumbers.join(', ')}) đều về. Tiền thắng: ${totalWinAmount.toLocaleString()} VNĐ`;
+                            finalResult = `Bạn thắng: ${totalWinAmount.toLocaleString()} VNĐ`;
+                        } else {
+                            detail = `Trượt Lô ${betType.toUpperCase()}. Không phải tất cả các số (${xienNumbers.join(', ')}) đều về.`;
+                            finalResult = `Bạn thua: ${totalCost.toLocaleString()} VNĐ`;
+                        }
+                        break;
+                }
+
+                return { winStatus, finalResult, detail, totalCost, totalWinAmount };
+            }
+            
+            function displayLotteryResults(lotteryResults) {
+                if (!lotteryResults) {
+                    lotteryResultsDisplayDiv.innerHTML = '<p class="text-center text-gray-500">Không tìm thấy kết quả xổ số.</p>';
+                    return;
+                }
+
+                const date = new Date(lotteryResults.openTime).toLocaleDateString('vi-VN');
+                const parsedResults = JSON.parse(lotteryResults.detail);
+
+                let html = `<h4 class="font-bold text-center text-xl mb-4 text-gray-800">Kết Quả Xổ Số ngày ${date}</h4>`;
+                
+                // Giải đặc biệt
+                html += `<div class="p-4 mb-4 bg-yellow-100 rounded-lg lottery-prize">
+                            <span class="font-bold text-lg text-gray-700">Giải Đặc Biệt:</span>
+                            <span class="font-extrabold text-3xl ml-2 text-red-600">${parsedResults[0]}</span>
+                         </div>`;
+                
+                // Các giải khác
+                const prizeNames = ['Giải Nhất', 'Giải Nhì', 'Giải Ba', 'Giải Tư', 'Giải Năm', 'Giải Sáu', 'Giải Bảy'];
+                for (let i = 1; i < parsedResults.length && i < 8; i++) {
+                    if (parsedResults[i]) {
+                        const prizeHtml = Array.isArray(parsedResults[i]) ? parsedResults[i].join(', ') : parsedResults[i];
+                        html += `<div class="p-3 mb-2 bg-gray-50 rounded-md lottery-prize">
+                                    <span class="font-semibold text-gray-700">${prizeNames[i-1]}:</span>
+                                    <span class="ml-2 font-mono text-gray-900">${prizeHtml}</span>
+                                </div>`;
+                    }
+                }
+                
+                lotteryResultsDisplayDiv.innerHTML = html;
+            }
+
+            function updateDateDropdown() {
+                const dateSelect = document.getElementById('lottery-date');
+                const dateContainer = document.getElementById('date-selection-container');
+                
+                if (allLotteryResults.length === 0) {
+                    dateContainer.classList.add('hidden');
+                    return;
+                }
+                
+                dateContainer.classList.remove('hidden');
+                dateSelect.innerHTML = '';
+                
+                allLotteryResults.forEach((result, index) => {
+                    const option = document.createElement('option');
+                    const date = new Date(result.openTime).toLocaleDateString('vi-VN');
+                    option.value = index;
+                    option.textContent = `${date} (${result.turnNum})`;
+                    if (index === 0) option.selected = true;
+                    dateSelect.appendChild(option);
+                });
+            }
+
+            function displayLotteryResultsByIndex(index) {
+                if (index >= 0 && index < allLotteryResults.length) {
+                    currentLotteryResults = allLotteryResults[index];
+                    displayLotteryResults(currentLotteryResults);
+                }
+            }
+
+            function updateSessionSummaryDisplay() {
+                sessionSummaryDisplay.classList.remove('hidden');
+                totalBetAmountDiv.textContent = `Tổng tiền đã cược: ${sessionSummary.totalCost.toLocaleString()} VNĐ`;
+                totalWinAmountDiv.textContent = `Tổng tiền đã thắng: ${sessionSummary.totalWinAmount.toLocaleString()} VNĐ`;
+                
+                const netResult = sessionSummary.totalWinAmount - sessionSummary.totalCost;
+                netResultDiv.textContent = `Tổng lãi/lỗ: ${netResult.toLocaleString()} VNĐ`;
+                netResultDiv.className = `text-lg font-bold text-2xl mt-2 ${netResult >= 0 ? 'text-green-600' : 'text-red-600'}`;
+            }
+
+            async function fetchLotteryResults() {
+                const selectedRegion = lotteryRegionSelect.value;
+                const apiUrl = API_ENDPOINTS[selectedRegion];
+                
+                if (!apiUrl) {
+                    updateApiStatus('Đài không được hỗ trợ', 'error');
+                    return;
+                }
+
+                updateApiStatus('Đang tải kết quả...', 'loading');
+                lotteryResultsDisplayDiv.innerHTML = '<p class="text-center text-gray-500">Đang tải kết quả xổ số...</p>';
+                
+                try {
+                    // Try direct API call first
+                    let response = await fetch(apiUrl);
+                    
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    
+                    const data = await response.json();
+                    
+                    if (data.success && data.t && data.t.issueList && data.t.issueList.length > 0) {
+                        allLotteryResults = data.t.issueList;
+                        currentLotteryResults = allLotteryResults[0]; // Lấy kết quả mới nhất
+                        displayLotteryResults(currentLotteryResults);
+                        updateDateDropdown();
+                        updateApiStatus('Kết nối API thành công', 'success');
+                    } else {
+                        throw new Error('Không có dữ liệu từ API');
+                    }
+                    
+                } catch (error) {
+                    console.error('Lỗi khi tải kết quả:', error);
+                    
+                    // Fallback: Try with CORS proxy
+                    try {
+                        updateApiStatus('Thử kết nối qua proxy...', 'loading');
+                        const proxyUrl = CORS_PROXY + encodeURIComponent(apiUrl);
+                        const proxyResponse = await fetch(proxyUrl);
+                        
+                        if (!proxyResponse.ok) {
+                            throw new Error(`Proxy error! status: ${proxyResponse.status}`);
+                        }
+                        
+                        const proxyData = await proxyResponse.json();
+                        
+                        if (proxyData.success && proxyData.t && proxyData.t.issueList && proxyData.t.issueList.length > 0) {
+                            allLotteryResults = proxyData.t.issueList;
+                            currentLotteryResults = allLotteryResults[0];
+                            displayLotteryResults(currentLotteryResults);
+                            updateDateDropdown();
+                            updateApiStatus('Kết nối qua proxy thành công', 'success');
+                        } else {
+                            throw new Error('Không có dữ liệu từ proxy');
+                        }
+                        
+                    } catch (proxyError) {
+                        console.error('Lỗi proxy:', proxyError);
+                        updateApiStatus('Không thể kết nối API. Vui lòng thử lại sau.', 'error');
+                        lotteryResultsDisplayDiv.innerHTML = '<p class="text-center text-red-500">Không thể tải kết quả xổ số. Vui lòng thử lại sau.</p>';
+                    }
+                }
+            }
+
+            // Load lottery results when region changes
+            lotteryRegionSelect.addEventListener('change', () => {
+                fetchLotteryResults();
+            });
+
+            // Handle date selection change
+            document.getElementById('lottery-date').addEventListener('change', (e) => {
+                const selectedIndex = parseInt(e.target.value);
+                if (!isNaN(selectedIndex)) {
+                    displayLotteryResultsByIndex(selectedIndex);
+                }
+            });
+
+            // Initial load
+            fetchLotteryResults();
+
+            refreshResultsBtn.addEventListener('click', () => {
+                fetchLotteryResults();
+            });
+
+            calculateBtn.addEventListener('click', () => {
+                const betNumbers = numbersInput.value.trim();
+                const betType = betTypeSelect.value;
+                const betAmount = parseInt(betAmountInput.value);
+                const lotteryRegion = lotteryRegionSelect.value;
+                
+                if (!betNumbers || isNaN(betAmount) || betAmount <= 0) {
+                    displayMessage('Vui lòng nhập đầy đủ và chính xác thông tin cược.', 'bg-red-200 text-red-800');
+                    return;
+                }
+
+                if (!currentLotteryResults) {
+                    displayMessage('Không có dữ liệu xổ số để tính. Vui lòng cập nhật kết quả trước.', 'bg-red-200 text-red-800');
+                    return;
+                }
+                
+                // Parse kết quả xổ số từ chuỗi JSON
+                const parsedResults = JSON.parse(currentLotteryResults.detail);
+                
+                const { winStatus, finalResult, detail, totalCost, totalWinAmount } = calculateBet(betNumbers, betType, betAmount, parsedResults);
+                
+                sessionSummary.totalCost += totalCost;
+                sessionSummary.totalWinAmount += totalWinAmount;
+                updateSessionSummaryDisplay();
+
+                resultsDisplay.classList.remove('hidden');
+                resultsDisplay.classList.add('fade-in');
+                winStatusDiv.textContent = winStatus ? '🎉 Chúc mừng bạn đã trúng! 🎉' : '😔 Rất tiếc, bạn đã trượt. 😔';
+                winStatusDiv.className = `text-center font-bold text-2xl mb-2 ${winStatus ? 'status-win' : 'status-lose'}`;
+                betDetailDiv.innerHTML = detail;
+                finalResultDiv.textContent = finalResult;
+
+                history.unshift({
+                    date: new Date(currentLotteryResults.openTime).toLocaleDateString('vi-VN'),
+                    region: lotteryRegion,
+                    betNumbers: betNumbers.split(',').map(s => s.trim()),
+                    betType,
+                    betAmount,
+                    winStatus,
+                    finalResult,
+                    detail
+                });
+                if (history.length > 10) {
+                    history.pop();
+                }
+                localStorage.setItem('lottery_history', JSON.stringify(history));
+            });
+
+        });
+    </script>
+</body>
+</html>
